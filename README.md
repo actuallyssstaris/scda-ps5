@@ -52,11 +52,15 @@ lives in `/data/echelon`:
 
 ```
 /data/echelon/
-├── game/        default.xbe and the Default, Media and adv folders from your disc
-├── saves/
-├── echelon.toml settings
-└── echelon.log
+├── game/         default.xbe and the Default, Media and adv folders from your disc
+├── hdd/          the Xbox hard disk: saves and profiles, made on first run
+├── shadercache/  compiled shaders, so the second run doesn't stutter
+├── scda.toml     settings, as upstream's
+└── logs/echelon.log
 ```
+
+Gyro aiming is in the options as on PC. It reads the DualSense's own sensors;
+calibrate it from the menu with the pad lying still.
 
 ## Notes
 
