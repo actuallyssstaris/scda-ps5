@@ -57,6 +57,7 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pad_ps5.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_ps5.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/offline.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu_none.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/compat/src/win32.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp

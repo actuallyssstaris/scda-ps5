@@ -2,6 +2,7 @@
 // "window", the data folder in /data/echelon.
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <thread>
@@ -67,6 +68,12 @@ void Pace() {
     std::this_thread::sleep_until(next);
 }
 
+// no splash window or second process to hand over to, and the system suspends the title when it leaves the screen
+void SplashFirstFrame() {}
+bool HandingOver() { return false; }
+void FinishHandover() {}
+void WaitWhileUnfocused() {}
+
 }  // namespace app
 
 namespace ps5app {
@@ -78,10 +85,14 @@ void Quit() {
 }
 }  // namespace ps5app
 
-int main() {
+int main(int argc, char** argv) {
+    // kernel::Relaunch starts the title again for a mission; that run keeps writing the same log
+    bool relaunched = false;
+    for (int i = 1; i < argc; i++) relaunched |= std::strcmp(argv[i], "--relaunched") == 0;
     std::error_code ec;
     std::filesystem::create_directories(app::ExeDir() / "logs", ec);
-    logx::Init((app::ExeDir() / "logs").string(), "echelon", false);
+    logx::Init((app::ExeDir() / "logs").string(), "echelon", relaunched);
+    if (relaunched) LOGR("Relaunched");
     app::Load();
     app::LogSystem();
 

@@ -260,6 +260,39 @@ index acab505..70947b3 100644
  #define X86_HOST_API __declspec(dllimport)
  #define X86_HOST_EXPORT
  #define X86_WEAK_FUNC(name, impl) __pragma(comment(linker, "/alternatename:" #name "=" #impl))
+diff --git a/src/kernel/boot.cpp b/src/kernel/boot.cpp
+index 83ff334..986a2eb 100644
+--- a/src/kernel/boot.cpp
++++ b/src/kernel/boot.cpp
+@@ -15,6 +15,9 @@
+ #include <windows.h>
+ #else
+ #include <unistd.h>
++#ifdef __PROSPERO__
++extern "C" int sceSystemServiceLoadExec(const char* path, char* const argv[]);
++#endif
+ #endif
+ #include "xbe/xbe.h"
+ #include "xdk/hle.h"
+@@ -204,6 +207,18 @@ void Relaunch(const char* exe) {
+         LOGE("relaunch: cannot start %s.exe (%lu)", exe, GetLastError());
+     }
+     std::_Exit(0);
++#elif defined(__PROSPERO__)
++    // one title, one image: versus (SCDA_Versus) has no console build
++    if (std::strcmp(exe, "SCDA") != 0) {
++        LOGE("relaunch: no %s on the console", exe);
++        Shutdown(0);
++    }
++    // the system starts this title over; launch.bin in the data folder carries the mission across
++    char flag[] = "--relaunched";
++    char* argv[] = {flag, nullptr};
++    int err = sceSystemServiceLoadExec("/app0/eboot.bin", argv);
++    LOGE("relaunch: sceSystemServiceLoadExec 0x%08x", err);
++    Shutdown(0);
+ #else
+     char self[4096] = {};
+     ssize_t n = readlink("/proc/self/exe", self, sizeof(self) - 1);
 diff --git a/src/kernel/disc.cpp b/src/kernel/disc.cpp
 index 5d75cf8..79ecbf0 100644
 --- a/src/kernel/disc.cpp
