@@ -10,8 +10,8 @@ console. Not an emulator.
 You build it yourself from your own copy of the game. Nothing of the game is in this
 repo.
 
-> Not playable yet. The game code and the kernel build for the console; graphics,
-> sound and controls don't yet.
+> Not playable yet. It builds into an eboot with sound and the DualSense hooked up,
+> but there's no picture until the vkd3d renderer is in.
 
 ## What you need
 
@@ -37,15 +37,18 @@ Then:
 git clone --recursive https://github.com/actuallyssstaris/scda-ps5 && cd scda-ps5
 ps5/tools/patch.sh
 ps5/tools/recomp.sh /path/to/default.xbe
+ps5/tools/build.sh
 ```
+
+`dist/PPSA70741` is the title.
 
 The recompile happens here and not on the console: the PC version compiles the
 game's code at first launch, a PS5 title can't.
 
 ## On the console
 
-The title installs to `/data/homebrew/PPSA70741/`. Everything else lives in
-`/data/echelon`:
+Copy `dist/PPSA70741` to `/data/homebrew/PPSA70741/` over FTP. Everything else
+lives in `/data/echelon`:
 
 ```
 /data/echelon/
