@@ -18,6 +18,12 @@ for file in "$tool" "$radv" "$sdk/bin/prospero-lld" "$vk/runtime/libc.prx"; do
 done
 [[ -d $root/generated/game ]] || { echo "run ps5/tools/recomp.sh first" >&2; exit 2; }
 
+bash "$root/ps5/tools/setup-vkd3d.sh" > /dev/null
+# vkd3d wants spirv/unified1 on its include path, and /usr/include itself can't go there
+spirv=${SPIRV_HEADERS:-/usr/include/spirv}
+[[ -f $spirv/unified1/spirv.h ]] || { echo "no SPIR-V headers in $spirv (apt install spirv-headers)" >&2; exit 2; }
+mkdir -p "$root/build/spirv-headers" && ln -sfn "$spirv" "$root/build/spirv-headers/spirv"
+
 cmake -S "$root/ps5" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$root/ps5/cmake/prospero.cmake" -DPS5_VULKAN="$vk" > /dev/null
 ninja -C "$build"

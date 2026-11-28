@@ -78,3 +78,31 @@ file(READ ${ROOT}/generated/game.sha1 XBE_SHA1)
 string(STRIP "${XBE_SHA1}" XBE_SHA1)
 file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/xbe_sha1.cpp CONTENT "extern const char kImageSha1[] = \"${XBE_SHA1}\";\n")
 target_sources(scda_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/xbe_sha1.cpp)
+
+# vkd3d, Wine's Direct3D 12 on Vulkan, for upstream's renderer (ps5/tools/setup-vkd3d.sh).
+# The parsers and version header come from the host build of the same tree; config.h is the console's.
+set(VKD3D ${ROOT}/.deps/vkd3d)
+set(VKD3D_HOST ${ROOT}/build/vkd3d-host/src)
+if(NOT EXISTS ${VKD3D_HOST}/libs/vkd3d-shader/hlsl.tab.c)
+    message(FATAL_ERROR "no vkd3d host build, run ps5/tools/setup-vkd3d.sh first")
+endif()
+set(VULKAN_HEADERS ${PS5_VULKAN}/../PS5_Mesa/include CACHE PATH "Vulkan headers matching the RADV build")
+set(SPIRV_HEADERS ${ROOT}/build/spirv-headers CACHE PATH "a folder holding spirv/unified1")
+file(GLOB VKD3D_COMMON ${VKD3D}/libs/vkd3d-common/*.c)
+file(GLOB VKD3D_SHADER ${VKD3D}/libs/vkd3d-shader/*.c)
+file(GLOB VKD3D_DEVICE ${VKD3D}/libs/vkd3d/*.c)
+file(GLOB VKD3D_UTILS ${VKD3D}/libs/vkd3d-utils/*.c)
+list(APPEND VKD3D_SHADER
+    ${VKD3D_HOST}/libs/vkd3d-shader/hlsl.tab.c ${VKD3D_HOST}/libs/vkd3d-shader/hlsl.yy.c
+    ${VKD3D_HOST}/libs/vkd3d-shader/preproc.tab.c ${VKD3D_HOST}/libs/vkd3d-shader/preproc.yy.c)
+add_library(vkd3d STATIC ${VKD3D_COMMON} ${VKD3D_SHADER} ${VKD3D_DEVICE} ${VKD3D_UTILS})
+target_include_directories(vkd3d PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/vkd3d ${VKD3D}/include ${VKD3D}/include/private
+    ${VKD3D_HOST}/include/private ${VKD3D}/libs/vkd3d-shader ${VKD3D_HOST}/libs/vkd3d-shader
+    ${VULKAN_HEADERS} ${SPIRV_HEADERS})
+# COM methods as plain System V calls on both sides, and our own D3D12CreateDevice (src/d3d12_ps5.cpp)
+target_compile_definitions(vkd3d PRIVATE HAVE_CONFIG_H VKD3D_SYSV_ABI VKD3D_UTILS_PS5 _GNU_SOURCE)
+target_compile_options(vkd3d PRIVATE -std=gnu11 -w)
+set_source_files_properties(${VKD3D_SHADER} PROPERTIES
+    COMPILE_DEFINITIONS "LIBVKD3D_SHADER_SOURCE;VKD3D_DEBUG_ENV=VKD3D_SHADER_DEBUG")
+set_source_files_properties(${VKD3D_DEVICE} PROPERTIES COMPILE_DEFINITIONS LIBVKD3D_SOURCE)
+set_source_files_properties(${VKD3D_UTILS} PROPERTIES COMPILE_DEFINITIONS LIBVKD3D_UTILS_SOURCE)

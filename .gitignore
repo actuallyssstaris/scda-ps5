@@ -4,3 +4,5 @@
 /assets/
 *.xbe
 *.iso
+/.deps/
+/out/

@@ -1,0 +1,32 @@
+diff -ru a/include/vkd3d_windows.h b/include/vkd3d_windows.h
+--- a/include/vkd3d_windows.h
++++ b/include/vkd3d_windows.h
+@@ -190,7 +190,9 @@
+ # define CONTAINING_RECORD(address, type, field) \
+         ((type *)((char *)(address) - offsetof(type, field)))
+ 
+-# ifdef __x86_64__
++# if defined(VKD3D_SYSV_ABI)
++#  define __stdcall
++# elif defined(__x86_64__)
+ #  define __stdcall __attribute__((ms_abi))
+ # else
+ #  if (__GNUC__ > 4) || ((__GNUC__ == 4) && (__GNUC_MINOR__ >= 2)) || defined(__APPLE__)
+diff -ru a/libs/vkd3d-utils/vkd3d_utils_main.c b/libs/vkd3d-utils/vkd3d_utils_main.c
+--- a/libs/vkd3d-utils/vkd3d_utils_main.c
++++ b/libs/vkd3d-utils/vkd3d_utils_main.c
+@@ -124,11 +124,14 @@
+     return vkd3d_create_device(&device_create_info, iid, device);
+ }
+ 
++/* the console build creates its devices itself (ps5/src/d3d12_ps5.cpp) */
++#ifndef VKD3D_UTILS_PS5
+ VKD3D_UTILS_API HRESULT WINAPI D3D12CreateDevice(IUnknown *adapter,
+         D3D_FEATURE_LEVEL minimum_feature_level, REFIID iid, void **device)
+ {
+     return D3D12CreateDeviceVKD3D(adapter, minimum_feature_level, iid, device, VKD3D_API_VERSION_1_0);
+ }
++#endif
+ 
+ HRESULT WINAPI D3D12CreateRootSignatureDeserializer(const void *data, SIZE_T data_size,
+         REFIID iid, void **deserializer)
