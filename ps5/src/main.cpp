@@ -1,6 +1,7 @@
 // The title's entry point and the parts of app/ that are about a Windows desktop: one display, one
 // "window", the data folder in /data/echelon.
 #include <chrono>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <thread>
@@ -67,6 +68,15 @@ void Pace() {
 }
 
 }  // namespace app
+
+namespace ps5app {
+// the exit menu's Quit: back to the home screen
+void Quit() {
+    LOGR("Quit");
+    logx::Flush();
+    std::exit(0);
+}
+}  // namespace ps5app
 
 int main() {
     std::error_code ec;

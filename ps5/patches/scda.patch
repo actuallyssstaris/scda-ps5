@@ -104,6 +104,85 @@ index 6c0aa28..1614a70 100644
  
  Mode Output() {
      const Settings& s = Get();
+diff --git a/src/core/input.cpp b/src/core/input.cpp
+index 9279df1..3fe1a56 100644
+--- a/src/core/input.cpp
++++ b/src/core/input.cpp
+@@ -24,7 +24,11 @@
+ #include <windows.h>
+ #include <xinput.h>
+ 
++#ifdef __PROSPERO__
++#include "pad_ps5.h"
++#else
+ #include <SDL3/SDL.h>
++#endif
+ 
+ #include "app/app.h"
+ #include "core/log.h"
+@@ -803,6 +807,9 @@ void Clip() {
+ // The controllers come through SDL, read into XInput's report. A controller takes the lowest free slot (the settings'
+ // CONTROLLER 1-4) when it is plugged in and keeps it until it is unplugged, as XInput numbers them.
+ std::mutex g_pads_mutex;
++#ifdef __PROSPERO__
++void StartPads() { ps5pad::Start(); }
++#else
+ bool g_sdl = false;
+ SDL_Gamepad* g_pads[4] = {};
+ 
+@@ -865,6 +872,7 @@ void StartPads() {
+         SDL_free(ids);
+     }
+ }
++#endif
+ 
+ // The game drops a stick axis inside its own dead zone: the axis is moved so that zone starts where the chosen
+ // one does, the identity at the game's own
+@@ -885,6 +893,24 @@ void ApplyDeadZone(XINPUT_GAMEPAD& g, float zone) {
+ }
+ 
+ // false for an empty slot
++#ifdef __PROSPERO__
++bool ReadPad(int slot, XINPUT_GAMEPAD& g) {
++    std::lock_guard lock(g_pads_mutex);
++    static WORD touch_half[4] = {};
++    g = {};
++    bool touch = false;
++    float touch_x = 0.0f;
++    if (!ps5pad::Read(slot, g, touch, touch_x)) return false;
++    if (!touch) touch_half[slot] = 0;
++    else if (!touch_half[slot]) touch_half[slot] = touch_x >= 0.5f ? kTouchpadRight : kTouchpadLeft;
++    g.wButtons |= touch_half[slot];
++    const app::Settings& s = app::Get();
++    if (s.invert_pad_x) g.sThumbRX = SHORT(-1 - g.sThumbRX);
++    if (s.invert_pad_y) g.sThumbRY = SHORT(-1 - g.sThumbRY);
++    ApplyDeadZone(g, s.pad_dead_zone);
++    return true;
++}
++#else
+ bool ReadPad(int slot, XINPUT_GAMEPAD& g) {
+     std::lock_guard lock(g_pads_mutex);
+     if (!g_sdl || slot < 0 || slot >= 4) return false;
+@@ -945,6 +971,7 @@ bool ReadPad(int slot, XINPUT_GAMEPAD& g) {
+     ApplyDeadZone(g, s.pad_dead_zone);
+     return true;
+ }
++#endif
+ 
+ // the physical buttons held, in Pad order
+ uint32_t PadHeld(const XINPUT_GAMEPAD& g) {
+@@ -1024,7 +1051,11 @@ int PadButton(const std::string& name) {
+ // the motors run until set again, as XInput's do
+ void SetMotors(int slot, uint16_t left, uint16_t right) {
+     std::lock_guard lock(g_pads_mutex);
++#ifdef __PROSPERO__
++    ps5pad::SetMotors(slot, left, right);
++#else
+     if (g_sdl && slot >= 0 && slot < 4 && g_pads[slot]) SDL_RumbleGamepad(g_pads[slot], left, right, 0);
++#endif
+ }
+ 
+ // a wheel notch or a zoom key's press, up positive: the map zooms, a menu or the interaction list steps, the EEV and
 diff --git a/src/cpu/dispatch.cpp b/src/cpu/dispatch.cpp
 index eae1c30..c7f4ebe 100644
 --- a/src/cpu/dispatch.cpp

@@ -8,7 +8,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(FetchContent)
 FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git GIT_TAG v3.4.0 GIT_SHALLOW TRUE)
-FetchContent_MakeAvailable(tomlplusplus)
+FetchContent_Declare(imgui GIT_REPOSITORY https://github.com/ocornut/imgui.git GIT_TAG v1.91.0 GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(tomlplusplus imgui)
 
 set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(SCDA ${ROOT}/vendor/scda)
@@ -38,6 +39,10 @@ set(CORE_SOURCES
     ${SCDA}/src/kernel/boot.cpp
     ${SCDA}/src/app/game_files.cpp
     ${SCDA}/src/app/settings.cpp
+    ${SCDA}/src/app/menu.cpp
+    ${SCDA}/src/app/console.cpp
+    ${SCDA}/src/core/input.cpp
+    ${SCDA}/src/xdk/d3d8.cpp
     ${SCDA}/src/app/fps_counter.cpp
     ${SCDA}/src/app/translations.cpp
     ${SCDA}/src/gpu/shaders.cpp
@@ -48,13 +53,22 @@ set(CORE_SOURCES
     ${SCDA}/src/xdk/dsound.cpp
     ${SCDA}/src/xdk/xapi.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/guest_memory.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
-# the image's hooks, all but the exit menu (it posts to the window)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/pad_ps5.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_ps5.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/offline.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/compat/src/win32.cpp
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
+# the image's hooks
 file(GLOB GAME_SOURCES CONFIGURE_DEPENDS ${SCDA}/src/game/*.cpp)
-list(FILTER GAME_SOURCES EXCLUDE REGEX "/exit_menu\\.cpp$")
 list(APPEND CORE_SOURCES ${GAME_SOURCES})
 add_library(scda_core STATIC ${CORE_SOURCES})
-target_include_directories(scda_core PRIVATE ${SCDA}/src ${GEN} ${CMAKE_CURRENT_SOURCE_DIR}/src)
+# compat/include stands in for the Windows headers upstream includes
+target_include_directories(scda_core PRIVATE ${SCDA}/src ${GEN} ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/compat/include ${imgui_SOURCE_DIR})
 target_compile_options(scda_core PRIVATE -O2 -fno-strict-aliasing)
 target_link_libraries(scda_core PRIVATE tomlplusplus::tomlplusplus)
 
