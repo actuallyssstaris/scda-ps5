@@ -1,0 +1,3 @@
+[submodule "vendor/scda"]
+	path = vendor/scda
+	url = https://github.com/TGP482/SCDA-XBERecomp

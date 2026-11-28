@@ -1,0 +1,6 @@
+/build/
+/dist/
+/generated/
+/assets/
+*.xbe
+*.iso
