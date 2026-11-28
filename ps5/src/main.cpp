@@ -1,6 +1,7 @@
 // The title's entry point and the parts of app/ that are about a Windows desktop: one display, one
 // "window", the data folder in /data/echelon.
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -94,6 +95,10 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) relaunched |= std::strcmp(argv[i], "--relaunched") == 0;
     std::error_code ec;
     std::filesystem::create_directories(app::ExeDir() / "logs", ec);
+    // vkd3d reports its errors and FIXMEs on stderr, which goes nowhere on the console. Line buffered so a
+    // crash keeps what came before it; a relaunch for a mission appends
+    if (std::freopen((app::ExeDir() / "logs" / "stderr.log").c_str(), relaunched ? "a" : "w", stderr))
+        std::setvbuf(stderr, nullptr, _IOLBF, 0);
     logx::Init((app::ExeDir() / "logs").string(), "echelon", relaunched);
     if (relaunched) LOGR("Relaunched");
     app::Load();
