@@ -57,8 +57,17 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/pad_ps5.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_ps5.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/offline.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu_none.cpp
+    ${SCDA}/src/gpu/d3d12.cpp
+    ${SCDA}/src/gpu/render_thread.cpp
+    ${SCDA}/src/gpu/pipeline_cache.cpp
+    ${SCDA}/src/gpu/vertex.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/d3d12_ps5.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/dxgi_ps5.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/imgui_ps5.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/texturedumper_none.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/compat/src/win32.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/compat/src/handles.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
@@ -106,3 +115,8 @@ set_source_files_properties(${VKD3D_SHADER} PROPERTIES
     COMPILE_DEFINITIONS "LIBVKD3D_SHADER_SOURCE;VKD3D_DEBUG_ENV=VKD3D_SHADER_DEBUG")
 set_source_files_properties(${VKD3D_DEVICE} PROPERTIES COMPILE_DEFINITIONS LIBVKD3D_SOURCE)
 set_source_files_properties(${VKD3D_UTILS} PROPERTIES COMPILE_DEFINITIONS LIBVKD3D_UTILS_SOURCE)
+
+# the renderer sees vkd3d's Direct3D 12 headers through compat/include
+target_include_directories(scda_core PRIVATE ${VKD3D}/include ${VULKAN_HEADERS})
+# render_thread.cpp compares draw state with SSE4.1, which Zen 2 has
+set_source_files_properties(${SCDA}/src/gpu/render_thread.cpp PROPERTIES COMPILE_OPTIONS -msse4.1)

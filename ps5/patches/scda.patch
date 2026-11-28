@@ -260,6 +260,30 @@ index acab505..70947b3 100644
  #define X86_HOST_API __declspec(dllimport)
  #define X86_HOST_EXPORT
  #define X86_WEAK_FUNC(name, impl) __pragma(comment(linker, "/alternatename:" #name "=" #impl))
+diff --git a/src/gpu/d3d12.cpp b/src/gpu/d3d12.cpp
+index d4f8dbb..971ce33 100644
+--- a/src/gpu/d3d12.cpp
++++ b/src/gpu/d3d12.cpp
+@@ -220,6 +220,11 @@ bool FindOutput(IDXGIFactory4* factory, HMONITOR mon, DXGI_OUTPUT_DESC1& desc) {
+ 
+ // Windows' SDR content brightness on monitor mon, in nits
+ float SdrWhiteNits(HMONITOR mon) {
++#ifdef __PROSPERO__
++    // the console has no Windows HDR settings to read
++    (void)mon;
++    return kDefaultPaperNits;
++#else
+     MONITORINFOEXW info{};
+     info.cbSize = sizeof(info);
+     UINT32 path_count = 0;
+@@ -250,6 +255,7 @@ float SdrWhiteNits(HMONITOR mon) {
+         return float(white.SDRWhiteLevel) * kSdrWhiteUnit;
+     }
+     return kDefaultPaperNits;
++#endif
+ }
+ 
+ const char* kSmaaConfig = R"(
 diff --git a/src/kernel/boot.cpp b/src/kernel/boot.cpp
 index 83ff334..986a2eb 100644
 --- a/src/kernel/boot.cpp

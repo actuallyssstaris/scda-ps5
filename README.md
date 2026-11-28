@@ -10,8 +10,8 @@ console. Not an emulator.
 You build it yourself from your own copy of the game. Nothing of the game is in this
 repo.
 
-> Not playable yet. It builds into an eboot with sound and the DualSense hooked up,
-> but there's no picture until the vkd3d renderer is in.
+> Not playable yet. The eboot now has upstream's renderer on vkd3d, with sound and the
+> DualSense, but it hasn't been run on a console. Expect it to fall over.
 
 ## What you need
 
@@ -69,6 +69,7 @@ lives in `/data/echelon`:
 ## Credits
 
 SCDA-XBERecomp by TGP482 and Joshhhuaaa. PS5_Vulkan, PS5_Mesa and the SDK fork by
-Mihawk. vkd3d by the Wine project.
+Mihawk. vkd3d by the Wine project. The vkd3d setup and the VK_KHR_display swap chain
+follow griches' PS5_MarioGalaxy.
 
 GPL-3.0. Splinter Cell belongs to Ubisoft, who have nothing to do with this.

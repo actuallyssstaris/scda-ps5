@@ -7,6 +7,9 @@
 #include <filesystem>
 #include <thread>
 
+#include <backends/imgui_impl_win32.h>
+#include <imgui.h>
+
 #include "app/app.h"
 #include "core/log.h"
 #include "image_symbols.h"
@@ -102,6 +105,13 @@ int main(int argc, char** argv) {
         return 1;
     }
     if (!app::PrepareGameCode(game)) return 1;
+    // as upstream's main sets imgui up, before the game's first Direct3D call creates the renderer
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+    ImGui_ImplWin32_Init(nullptr);
     if (!kernel::Boot(std::move(game.xbe), IMAGE_XBE, game.dir.string(), (app::ExeDir() / "hdd").string())) {
         LOGE("the game failed to start");
         logx::Flush();

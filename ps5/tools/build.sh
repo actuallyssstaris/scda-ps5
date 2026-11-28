@@ -49,7 +49,7 @@ radv_link_recipe "$vk" "$sdk" "$radv" || exit 2
     --version-script "$native/app-symbols.map" --exclude-libs=ALL \
     -e _start -o "$work/llvm-pie.elf" \
     "$work/obj/app_crt.o" "$work/obj/app_cpp_runtime.o" \
-    --start-group "$build/libscda_core.a" "$build/libscda_code.a" --end-group \
+    --start-group "$build/libscda_core.a" "$build/libscda_code.a" "$build/libvkd3d.a" --end-group \
     "$work/stubs/libSceAgc.so" "$work/stubs/libSceAgcDriver.so" \
     "${radv_link_inputs[@]}" \
     --as-needed "$sdk"/target/lib/*.so
