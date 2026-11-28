@@ -1,3 +1,15 @@
+diff -ru a/include/vkd3d_d3dcommon.h b/include/vkd3d_d3dcommon.h
+--- a/include/vkd3d_d3dcommon.h
++++ b/include/vkd3d_d3dcommon.h
+@@ -59,7 +59,7 @@
+ typedef GUID *LPCLSID;
+ typedef CLSID *REFCLSID;
+ #endif
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(VKD3D_HOST_WINDOWS_TYPES)
+ typedef void *HWND;
+ typedef void *HMODULE;
+ typedef struct LUID {
 diff -ru a/include/vkd3d_windows.h b/include/vkd3d_windows.h
 --- a/include/vkd3d_windows.h
 +++ b/include/vkd3d_windows.h

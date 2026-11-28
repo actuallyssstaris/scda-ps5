@@ -8,6 +8,18 @@
 #include <strings.h>
 #include <unistd.h>
 
+// vkd3d's basic Windows types under ours, so its Direct3D 12 headers agree with what the renderer sees.
+// System V calls for COM: vkd3d is built the same way (ps5/patches/vkd3d.patch).
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define VKD3D_SYSV_ABI
+// HWND, RECT and LUID are ours (below), not vkd3d_d3dcommon.h's
+#define VKD3D_HOST_WINDOWS_TYPES
+#include <climits>
+#include <cstdio>
+#include <vkd3d_windows.h>
+
 using BYTE = uint8_t;
 using WORD = uint16_t;
 using SHORT = int16_t;
@@ -25,6 +37,7 @@ using HRAWINPUT = void*;
 
 struct POINT { LONG x, y; };
 struct RECT { LONG left, top, right, bottom; };
+struct LUID { DWORD LowPart; LONG HighPart; };
 struct DEVMODEW {
     WORD dmSize;
     DWORD dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFrequency;
@@ -37,7 +50,8 @@ inline HWND GetForegroundWindow() { return nullptr; }
 inline BOOL GetCursorPos(POINT* p) { *p = {}; return 0; }
 inline BOOL ClipCursor(const RECT*) { return 1; }
 inline BOOL GetClipCursor(RECT* r) { *r = {}; return 0; }
-inline BOOL GetClientRect(HWND, RECT* r) { *r = {}; return 0; }
+// the swap chain is this size and gets scaled to whatever mode the TV is in (src/dxgi_ps5.cpp)
+inline BOOL GetClientRect(HWND, RECT* r) { *r = {0, 0, 1920, 1080}; return 1; }
 inline int MapWindowPoints(HWND, HWND, POINT*, UINT) { return 0; }
 inline BOOL ScreenToClient(HWND, POINT*) { return 0; }
 // WM_CLOSE ends the title, the rest goes nowhere (compat/src/win32.cpp)
@@ -50,6 +64,85 @@ inline HKL GetKeyboardLayout(DWORD) { return nullptr; }
 inline UINT MapVirtualKeyExW(UINT, UINT, HKL) { return 0; }
 inline void Sleep(DWORD ms) { usleep(useconds_t(ms) * 1000); }
 inline int _stricmp(const char* a, const char* b) { return strcasecmp(a, b); }
+
+// for the renderer
+using HMONITOR = void*;
+using HMODULE = void*;
+using LONGLONG = int64_t;
+using PCWSTR = const wchar_t*;
+using LPCWSTR = const wchar_t*;
+union LARGE_INTEGER {
+    struct { DWORD LowPart; LONG HighPart; };
+    LONGLONG QuadPart;
+};
+struct OVERLAPPED {
+    uintptr_t Internal, InternalHigh;
+    DWORD Offset, OffsetHigh;
+    HANDLE hEvent;
+};
+
+#define INFINITE 0xFFFFFFFFu
+#define WAIT_OBJECT_0 0u
+#define WAIT_TIMEOUT 258u
+#define WAIT_FAILED 0xFFFFFFFFu
+#define INVALID_HANDLE_VALUE ((HANDLE)(intptr_t)-1)
+#define GENERIC_READ 0x80000000u
+#define GENERIC_WRITE 0x40000000u
+#define FILE_SHARE_READ 1u
+#define FILE_SHARE_WRITE 2u
+#define CREATE_ALWAYS 2u
+#define OPEN_EXISTING 3u
+#define OPEN_ALWAYS 4u
+#define FILE_ATTRIBUTE_NORMAL 0x80u
+#define FILE_BEGIN 0u
+#define FILE_CURRENT 1u
+#define FILE_END 2u
+#define MONITOR_DEFAULTTONEAREST 2u
+
+#define MAX_PATH 260
+#define MOVEFILE_REPLACE_EXISTING 1u
+#define ZeroMemory(p, n) std::memset((p), 0, (n))
+#define _countof(a) (sizeof(a) / sizeof((a)[0]))
+#define CreateEvent CreateEventW
+using HINSTANCE = void*;
+
+// events and files, on pthreads and file descriptors (compat/src/handles.cpp). std::filesystem::path
+// is narrow here, so the file calls take char paths too.
+HANDLE CreateEventW(SECURITY_ATTRIBUTES*, BOOL manual_reset, BOOL initial, const wchar_t* name);
+HANDLE CreateFileW(const char* path, DWORD access, DWORD share, SECURITY_ATTRIBUTES*, DWORD disposition,
+                   DWORD attributes, HANDLE);
+BOOL MoveFileExW(const char* from, const char* to, DWORD flags);
+BOOL DeleteFileW(const char* path);
+FILE* _wfopen(const char* path, const wchar_t* mode);
+inline DWORD GetCurrentProcessId() { return DWORD(getpid()); }
+inline DWORD GetModuleFileNameW(HMODULE, wchar_t* out, DWORD n) {
+    if (n) *out = 0;
+    return 0;
+}
+struct SYSTEMTIME { WORD wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds; };
+void GetLocalTime(SYSTEMTIME* t);
+BOOL SetEvent(HANDLE event);
+BOOL ResetEvent(HANDLE event);
+DWORD WaitForSingleObject(HANDLE handle, DWORD ms);
+BOOL CloseHandle(HANDLE handle);
+HANDLE CreateFileW(const wchar_t* path, DWORD access, DWORD share, SECURITY_ATTRIBUTES*, DWORD disposition,
+                   DWORD attributes, HANDLE);
+BOOL ReadFile(HANDLE file, void* data, DWORD size, DWORD* done, OVERLAPPED* at);
+BOOL WriteFile(HANDLE file, const void* data, DWORD size, DWORD* done, OVERLAPPED* at);
+BOOL GetFileSizeEx(HANDLE file, LARGE_INTEGER* size);
+BOOL SetFilePointerEx(HANDLE file, LARGE_INTEGER to, LARGE_INTEGER* now, DWORD method);
+BOOL SetEndOfFile(HANDLE file);
+DWORD GetLastError();
+
+// nothing to look up on the console: no kernel32, no environment, one display
+inline DWORD GetEnvironmentVariableW(const wchar_t*, wchar_t*, DWORD) { return 0; }
+inline HMODULE GetModuleHandleW(const wchar_t*) { return nullptr; }
+// imgui's dx12 backend looks D3D12SerializeRootSignature up in d3d12.dll: the "dll" is the eboot itself
+HMODULE GetModuleHandleA(const char* name);
+inline HMODULE LoadLibraryA(const char* name) { return GetModuleHandleA(name); }
+void* GetProcAddress(HMODULE module, const char* name);
+inline HANDLE GetCurrentThread() { return nullptr; }
+inline HMONITOR MonitorFromWindow(HWND, DWORD) { return reinterpret_cast<HMONITOR>(1); }
 
 #define MAPVK_VK_TO_VSC 0
 #define MAPVK_VK_TO_CHAR 2
