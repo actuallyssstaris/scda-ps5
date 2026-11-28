@@ -1,0 +1,70 @@
+diff --git a/src/cpu/x86_ops.h b/src/cpu/x86_ops.h
+index acab505..70947b3 100644
+--- a/src/cpu/x86_ops.h
++++ b/src/cpu/x86_ops.h
+@@ -23,7 +23,13 @@ typedef double __attribute__((aligned(1), may_alias)) x86_f64u;
+ 
+ // The recompiled code is built on the player's PC into a DLL beside the executable (app/game_code.cpp). The executable
+ // exports the runtime and its overrides, which the DLL imports; a function with no override links to its body.
+-#ifdef X86_GAME_CODE
++#if defined(__PROSPERO__)
++// PS5: one eboot, the code linked straight in. A host override is a strong definition of the same name.
++#define X86_HOST_API
++#define X86_HOST_EXPORT
++#define X86_WEAK_FUNC(name, impl) \
++    extern "C" void name(X86Context& __restrict ctx, uint8_t* base) __attribute__((weak, alias(#impl)));
++#elif defined(X86_GAME_CODE)
+ #define X86_HOST_API __declspec(dllimport)
+ #define X86_HOST_EXPORT
+ #define X86_WEAK_FUNC(name, impl) __pragma(comment(linker, "/alternatename:" #name "=" #impl))
+diff --git a/src/kernel/memory.cpp b/src/kernel/memory.cpp
+index 434ac63..1e6ed66 100644
+--- a/src/kernel/memory.cpp
++++ b/src/kernel/memory.cpp
+@@ -8,7 +8,9 @@
+ 
+ #include "core/log.h"
+ 
+-#ifdef _WIN32
++#if defined(__PROSPERO__)
++#include "guest_memory.h"
++#elif defined(_WIN32)
+ #define WIN32_LEAN_AND_MEAN
+ #include <windows.h>
+ #else
+@@ -30,7 +32,9 @@ static bool InPhysical(uint32_t va) {
+ 
+ bool Init() {
+     const uint64_t size = 1ull << 32;
+-#ifdef _WIN32
++#if defined(__PROSPERO__)
++    g_base = ps5mem::Reserve(size, kContiguousBase, kWriteCombineBase, kPhysicalSize);
++#elif defined(_WIN32)
+     HANDLE ram = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, kPhysicalSize, nullptr);
+     // a fixed base keeps crash dumps comparable between runs
+     for (uint64_t hint : {0x100000000ull, 0x200000000ull, 0x300000000ull, 0ull}) {
+@@ -79,7 +83,12 @@ bool Commit(uint32_t va, uint32_t size) {
+     uint32_t first = va & ~(kPage - 1);
+     uint64_t end = (uint64_t(va) + size + kPage - 1) & ~uint64_t(kPage - 1);
+     std::lock_guard<std::recursive_mutex> lock(g_lock);
+-#ifdef _WIN32
++#if defined(__PROSPERO__)
++    if (!ps5mem::Commit(first, uint32_t(end - first))) {
++        LOGE("memory: commit %08X+%X failed", first, uint32_t(end - first));
++        return false;
++    }
++#elif defined(_WIN32)
+     if (!VirtualAlloc(g_base + first, size_t(end - first), MEM_COMMIT, PAGE_READWRITE)) {
+         LOGE("memory: commit %08X+%X failed", first, uint32_t(end - first));
+         return false;
+@@ -99,7 +108,9 @@ void Decommit(uint32_t va, uint32_t size) {
+     uint32_t first = va & ~(kPage - 1);
+     uint64_t end = (uint64_t(va) + size + kPage - 1) & ~uint64_t(kPage - 1);
+     std::lock_guard<std::recursive_mutex> lock(g_lock);
+-#ifdef _WIN32
++#if defined(__PROSPERO__)
++    ps5mem::Decommit(first, uint32_t(end - first));
++#elif defined(_WIN32)
+     VirtualFree(g_base + first, size_t(end - first), MEM_DECOMMIT);
+ #else
+     madvise(g_base + first, size_t(end - first), MADV_DONTNEED);
