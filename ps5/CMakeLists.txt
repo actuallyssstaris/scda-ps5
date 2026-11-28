@@ -6,6 +6,10 @@ project(scda_ps5 C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+include(FetchContent)
+FetchContent_Declare(tomlplusplus GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git GIT_TAG v3.4.0 GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(tomlplusplus)
+
 set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(SCDA ${ROOT}/vendor/scda)
 set(GEN ${ROOT}/generated/game)
@@ -32,6 +36,8 @@ set(CORE_SOURCES
     ${SCDA}/src/kernel/threads.cpp
     ${SCDA}/src/kernel/xboxkrnl.cpp
     ${SCDA}/src/kernel/boot.cpp
+    ${SCDA}/src/app/game_files.cpp
+    ${SCDA}/src/app/settings.cpp
     ${SCDA}/src/app/fps_counter.cpp
     ${SCDA}/src/app/translations.cpp
     ${SCDA}/src/gpu/shaders.cpp
@@ -41,7 +47,8 @@ set(CORE_SOURCES
     ${SCDA}/src/xdk/crt_math.cpp
     ${SCDA}/src/xdk/dsound.cpp
     ${SCDA}/src/xdk/xapi.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/guest_memory.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/guest_memory.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
 # the image's hooks, all but the exit menu (it posts to the window)
 file(GLOB GAME_SOURCES CONFIGURE_DEPENDS ${SCDA}/src/game/*.cpp)
 list(FILTER GAME_SOURCES EXCLUDE REGEX "/exit_menu\\.cpp$")
@@ -49,3 +56,10 @@ list(APPEND CORE_SOURCES ${GAME_SOURCES})
 add_library(scda_core STATIC ${CORE_SOURCES})
 target_include_directories(scda_core PRIVATE ${SCDA}/src ${GEN} ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(scda_core PRIVATE -O2 -fno-strict-aliasing)
+target_link_libraries(scda_core PRIVATE tomlplusplus::tomlplusplus)
+
+# the xbe this build was recompiled from, checked at boot (app/game_files.cpp)
+file(READ ${ROOT}/generated/game.sha1 XBE_SHA1)
+string(STRIP "${XBE_SHA1}" XBE_SHA1)
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/xbe_sha1.cpp CONTENT "extern const char kImageSha1[] = \"${XBE_SHA1}\";\n")
+target_sources(scda_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/xbe_sha1.cpp)

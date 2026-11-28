@@ -1,3 +1,109 @@
+diff --git a/src/app/game_files.cpp b/src/app/game_files.cpp
+index c4a4519..ce33705 100644
+--- a/src/app/game_files.cpp
++++ b/src/app/game_files.cpp
+@@ -6,7 +6,9 @@
+ #ifndef NOMINMAX
+ #define NOMINMAX
+ #endif
++#ifdef _WIN32
+ #include <windows.h>
++#endif
+ 
+ #include <algorithm>
+ #include <cwctype>
+@@ -30,6 +32,9 @@ constexpr wchar_t kTitle[] = L"Splinter Cell: Double Agent";
+ 
+ // assets beside the exe or in any folder above it (the build output)
+ fs::path FindAssets() {
++#ifdef __PROSPERO__
++    return ExeDir() / "game";  // /data/echelon/game, nothing to search
++#else
+     auto dir = ExeDir();
+     std::error_code ec;
+     for (int i = 0; i < 6; i++) {
+@@ -38,6 +43,7 @@ fs::path FindAssets() {
+         dir = dir.parent_path();
+     }
+     return {};
++#endif
+ }
+ 
+ bool ReadHostFile(const fs::path& path, std::vector<uint8_t>& out) {
+@@ -113,10 +119,14 @@ bool FindGame(GameFiles& game) {
+     }
+ 
+     if (other_name.empty()) {
++#ifdef __PROSPERO__
++        LOGE("Game: no %s or disc image in %s", IMAGE_XBE, assets.string().c_str());
++#else
+         MessageBoxW(nullptr,
+                     L"Put the game in the assets folder: its disc image (.iso), or the disc's files (default.xbe and "
+                     L"sc4_adv.xbe with the Default, Media and adv folders beside them).",
+                     kTitle, MB_ICONERROR);
++#endif
+         return false;
+     }
+     // only one release is known in NA/EU, so a mismatch is almost always a harmless dump difference
+diff --git a/src/app/settings.cpp b/src/app/settings.cpp
+index 6c0aa28..1614a70 100644
+--- a/src/app/settings.cpp
++++ b/src/app/settings.cpp
+@@ -5,7 +5,11 @@
+ #ifndef NOMINMAX
+ #define NOMINMAX
+ #endif
++#ifdef _WIN32
+ #include <windows.h>
++#else
++extern "C" int sceSystemServiceParamGetInt(int id, int* value);
++#endif
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -49,6 +53,18 @@ std::filesystem::path File() { return ExeDir() / "scda.toml"; }
+ 
+ // the Windows display language when the game has it, else English
+ std::string SystemLanguage() {
++#ifdef __PROSPERO__
++    // the console's system language, SCE_SYSTEM_SERVICE_PARAM_ID_LANG
++    int lang = 1;
++    sceSystemServiceParamGetInt(1, &lang);
++    switch (lang) {
++        case 2: case 22: return "fra";
++        case 4: return "deu";
++        case 5: return "ita";
++        case 3: case 20: return "esp";
++        default: return "int";
++    }
++#else
+     switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {
+         case LANG_FRENCH: return "fra";
+         case LANG_GERMAN: return "deu";
+@@ -56,6 +72,7 @@ std::string SystemLanguage() {
+         case LANG_SPANISH: return "esp";
+         default: return "int";
+     }
++#endif
+ }
+ 
+ void LoadGyro(const toml::table& t, gyro::Settings& g) {
+@@ -266,6 +283,7 @@ const std::string& BootLanguage() {
+     return language;
+ }
+ 
++#ifdef _WIN32
+ Mode Desktop() {
+     HMONITOR mon = MonitorFromWindow(static_cast<HWND>(Window()), MONITOR_DEFAULTTOPRIMARY);
+     MONITORINFOEXW mi{};
+@@ -312,6 +330,7 @@ void* MonitorHandle(const std::string& device) {
+     if (!device.empty()) EnumDisplayMonitors(nullptr, nullptr, match, LPARAM(&find));
+     return find.found ? find.found : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+ }
++#endif
+ 
+ Mode Output() {
+     const Settings& s = Get();
 diff --git a/src/cpu/dispatch.cpp b/src/cpu/dispatch.cpp
 index eae1c30..c7f4ebe 100644
 --- a/src/cpu/dispatch.cpp
