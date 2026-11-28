@@ -42,6 +42,7 @@ set(CORE_SOURCES
     ${SCDA}/src/app/menu.cpp
     ${SCDA}/src/app/console.cpp
     ${SCDA}/src/core/input.cpp
+    ${SCDA}/src/core/gyro.cpp
     ${SCDA}/src/xdk/d3d8.cpp
     ${SCDA}/src/app/fps_counter.cpp
     ${SCDA}/src/app/translations.cpp

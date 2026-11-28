@@ -1,11 +1,10 @@
 // What the console build leaves out for now: system link and co-op networking, the headset and the
-// voice link, gyro aiming. Each answers as "nothing there", the way upstream does with no device.
+// voice link. Each answers as "nothing there", the way upstream does with no device.
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include "audio/audio.h"
-#include "core/gyro.h"
 
 namespace xnet {
 void SetCoopHost(bool (*)(uint32_t&, uint32_t&)) {}
@@ -28,9 +27,3 @@ bool TakeVoiceLinkPacket(uint32_t, const uint8_t*, int) { return false; }
 bool VoiceLinkHeard() { return false; }
 void SetMicOpen(bool) {}
 }  // namespace audio
-
-namespace gyro {
-Turn Take(const Settings&) { return {}; }
-void StartCalibration() {}
-bool Calibrating() { return false; }
-}  // namespace gyro

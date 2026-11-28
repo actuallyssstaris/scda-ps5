@@ -104,6 +104,121 @@ index 6c0aa28..1614a70 100644
  
  Mode Output() {
      const Settings& s = Get();
+diff --git a/src/core/gyro.cpp b/src/core/gyro.cpp
+index f10fdbc..44d158e 100644
+--- a/src/core/gyro.cpp
++++ b/src/core/gyro.cpp
+@@ -8,7 +8,14 @@
+ #include <iterator>
+ #include <mutex>
+ 
++#ifdef __PROSPERO__
++#include <chrono>
++#include <thread>
++
++#include "pad_ps5.h"
++#else
+ #include <SDL3/SDL.h>
++#endif
+ 
+ #include "core/log.h"
+ 
+@@ -33,12 +40,18 @@ constexpr float kSmoothSpeed = 5.0f;  // degrees a second
+ constexpr float kSmoothSeconds = 0.1f;
+ 
+ // kButtonNames in order
++#ifdef __PROSPERO__
++// the DualSense has the touchpad of these, bit 0; the rest map to a bit nothing sets
++constexpr uint32_t kButtons[] = {0, 0, 31, 31, 31, 31, 31};
++static_assert(std::size(kButtons) == std::size(kButtonNames));
++#else
+ constexpr SDL_GamepadButton kButtons[] = {
+     SDL_GAMEPAD_BUTTON_INVALID,       SDL_GAMEPAD_BUTTON_TOUCHPAD,      SDL_GAMEPAD_BUTTON_MISC1,
+     SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1, SDL_GAMEPAD_BUTTON_LEFT_PADDLE1,  SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2,
+     SDL_GAMEPAD_BUTTON_LEFT_PADDLE2};
+ static_assert(std::size(kButtons) == std::size(kButtonNames));
+ static_assert(SDL_GAMEPAD_BUTTON_COUNT <= 32);
++#endif
+ 
+ // SDL's axes: x right, y up out of the face, z toward the player
+ struct Vec3 {
+@@ -96,7 +109,11 @@ struct RestWindow {
+ 
+ // the controller aiming: the first whose gyro reports, until it is unplugged
+ struct Motion {
++#ifdef __PROSPERO__
++    uint32_t pad = 0;  // 1 once pad 0 has reported
++#else
+     SDL_JoystickID pad = 0;
++#endif
+     uint64_t gyro_ns = 0;  // sensor clock of the last readings
+     uint64_t accel_ns = 0;
+     Vec3 gravity;  // smoothed accelerometer, pointing up
+@@ -179,6 +196,46 @@ void ReadGyro(Motion& m, const Vec3& radians, uint64_t ns) {
+     m.pitch -= turn.x * dt;  // turning about x raises the controller's front
+ }
+ 
++#ifdef __PROSPERO__
++uint64_t NowNs() {
++    return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
++                         std::chrono::steady_clock::now().time_since_epoch())
++                         .count());
++}
++
++// pad 0's sensors on a thread of their own, as SDL's thread reads them on PC: the look update comes at the
++// game's frame rate, far slower than the sensors
++void ReadPad() {
++    constexpr float kGravity = 9.80665f;  // scePad reads g, the code above metres a second squared
++    uint64_t last_us = 0;
++    for (;;) {
++        ps5pad::Motion r;
++        bool ok = ps5pad::ReadMotion(0, r);
++        if (ok && r.us != last_us) {
++            last_us = r.us;
++            uint64_t ns = r.us * 1000;
++            std::lock_guard lock(g_lock);
++            Motion& m = g_motion;
++            m.pad = 1;
++            ReadGyro(m, {r.gyro[0], r.gyro[1], r.gyro[2]}, ns);
++            ReadAccel(m, {r.accel[0] * kGravity, r.accel[1] * kGravity, r.accel[2] * kGravity}, ns);
++            if (r.touchpad && !(m.held & 1u)) m.pressed |= 1u;
++            m.held = r.touchpad ? 1u : 0u;
++        } else if (!ok) {
++            std::lock_guard lock(g_lock);
++            if (g_motion.pad) g_motion = {};
++        }
++        std::this_thread::sleep_for(std::chrono::milliseconds(2));
++    }
++}
++
++void EnsureSensors() {
++    static std::once_flag started;
++    std::call_once(started, [] { std::thread(ReadPad).detach(); });
++}
++#else
++uint64_t NowNs() { return SDL_GetTicksNS(); }
++
+ void ReadSensor(Motion& m, const SDL_GamepadSensorEvent& s) {
+     if (!m.pad && s.sensor == SDL_SENSOR_GYRO) m.pad = s.which;
+     if (s.which != m.pad) return;
+@@ -240,6 +297,8 @@ void EnsureSensors() {
+     EnableSensors();
+ }
+ 
++#endif
++
+ uint32_t ButtonBit(uint32_t index) {
+     if (index == 0 || index >= std::size(kButtons)) return 0;
+     return 1u << kButtons[index];
+@@ -268,7 +327,7 @@ Turn Take(const Settings& s) {
+     static uint64_t last_take = 0;
+     if (!s.enabled) return {};
+     EnsureSensors();
+-    uint64_t now = SDL_GetTicksNS();
++    uint64_t now = NowNs();
+     bool stale = now - last_take > kStaleNs;
+     last_take = now;
+     std::lock_guard lock(g_lock);
 diff --git a/src/core/input.cpp b/src/core/input.cpp
 index 9279df1..3fe1a56 100644
 --- a/src/core/input.cpp

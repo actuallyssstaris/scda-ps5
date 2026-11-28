@@ -48,6 +48,8 @@ int scePadOpen(int32_t user, int32_t type, int32_t index, const void* param);
 int scePadClose(int32_t handle);
 int scePadReadState(int32_t handle, ScePadData* data);
 int scePadSetVibration(int32_t handle, const ScePadVibrationParam* param);
+int scePadSetMotionSensorState(int32_t handle, bool enable);
+int scePadSetAngularVelocityDeadbandState(int32_t handle, bool enable);
 }
 
 namespace ps5pad {
@@ -66,6 +68,17 @@ struct Slot {
 Slot g_slots[4];
 bool g_started = false;
 
+// gyro aiming wants the sensors on and scePad's own dead band off: gyro.cpp takes the drift out itself, and a
+// slow aim would vanish in the band
+int32_t Open(int32_t user) {
+    int32_t h = scePadOpen(user, 0, 0, nullptr);
+    if (h >= 0) {
+        scePadSetMotionSensorState(h, true);
+        scePadSetAngularVelocityDeadbandState(h, false);
+    }
+    return h;
+}
+
 // a user who logs in later gets the next free slot; checked once a second, not on every read
 void Refresh() {
     using clock = std::chrono::steady_clock;
@@ -81,7 +94,7 @@ void Refresh() {
             continue;
         auto free = std::find_if(std::begin(g_slots), std::end(g_slots), [](const Slot& s) { return s.user == kNoUser; });
         if (free == std::end(g_slots)) return;
-        int32_t h = scePadOpen(user, 0, 0, nullptr);
+        int32_t h = Open(user);
         if (h < 0) continue;
         *free = {user, h};
         LOGI("input: controller %d for user %d", int(free - g_slots) + 1, user);
@@ -102,7 +115,7 @@ void Start() {
     scePadInit();
     int32_t first = kNoUser;
     if (sceUserServiceGetInitialUser(&first) == 0 && first != kNoUser) {
-        int32_t h = scePadOpen(first, 0, 0, nullptr);
+        int32_t h = Open(first);
         if (h >= 0) g_slots[0] = {first, h};
         LOGI("input: controller 1 for user %d%s", first, h >= 0 ? "" : ", could not open it");
     }
@@ -143,6 +156,20 @@ void SetMotors(int slot, uint16_t left, uint16_t right) {
     if (!g_started || slot < 0 || slot >= 4 || g_slots[slot].handle < 0) return;
     ScePadVibrationParam v{uint8_t(left >> 8), uint8_t(right >> 8)};
     scePadSetVibration(g_slots[slot].handle, &v);
+}
+
+bool ReadMotion(int slot, Motion& m) {
+    if (!g_started || slot < 0 || slot >= 4) return false;
+    int32_t h = g_slots[slot].handle;
+    if (h < 0) return false;
+    ScePadData d;
+    std::memset(&d, 0, sizeof(d));
+    if (scePadReadState(h, &d) != 0 || !d.connected) return false;
+    std::memcpy(m.gyro, d.gyro, sizeof(m.gyro));
+    std::memcpy(m.accel, d.accel, sizeof(m.accel));
+    m.us = d.timestamp;
+    m.touchpad = (d.buttons & kTouchpad) != 0;
+    return true;
 }
 
 }  // namespace ps5pad
