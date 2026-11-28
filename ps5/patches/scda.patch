@@ -1,3 +1,61 @@
+diff --git a/src/cpu/dispatch.cpp b/src/cpu/dispatch.cpp
+index eae1c30..c7f4ebe 100644
+--- a/src/cpu/dispatch.cpp
++++ b/src/cpu/dispatch.cpp
+@@ -1,3 +1,4 @@
++#ifdef _WIN32
+ #ifndef WIN32_LEAN_AND_MEAN
+ #define WIN32_LEAN_AND_MEAN
+ #endif
+@@ -5,6 +6,7 @@
+ #define NOMINMAX
+ #endif
+ #include <windows.h>
++#endif
+ 
+ #include <atomic>
+ #include <chrono>
+@@ -25,6 +27,7 @@
+ #include <x86intrin.h>
+ #endif
+ 
++#ifdef _WIN32
+ // the C runtime functions the game code DLL calls, passed on to the DLLs that have them
+ #pragma comment(linker, "/EXPORT:memcpy=vcruntime140.memcpy")
+ #pragma comment(linker, "/EXPORT:memmove=vcruntime140.memmove")
+@@ -42,6 +45,7 @@
+ #pragma comment(linker, "/EXPORT:exp2=ucrtbase.exp2")
+ #pragma comment(linker, "/EXPORT:ldexp=ucrtbase.ldexp")
+ #pragma comment(linker, "/EXPORT:frexp=ucrtbase.frexp")
++#endif
+ 
+ namespace {
+ 
+@@ -68,6 +72,16 @@ constexpr uint32_t kKernelThunkBase = 0xFE000000;
+ namespace dispatch {
+ 
+ // the game code DLL and its tables; data comes by name, as the delay loaded imports carry only functions
++#if defined(__PROSPERO__)
++bool Load(const std::filesystem::path&) {
++    g_mappings = X86FuncMappings;
++    g_continuations = X86Continuations;
++    g_lo = X86CodeBase;
++    g_hi = X86CodeEnd;
++    g_entry = X86EntryPoint;
++    return true;
++}
++#else
+ bool Load(const std::filesystem::path& dll) {
+     HMODULE m = LoadLibraryW(dll.c_str());
+     if (!m) return false;
+@@ -82,6 +96,7 @@ bool Load(const std::filesystem::path& dll) {
+     g_entry = *entry;
+     return true;
+ }
++#endif
+ 
+ uint32_t EntryPoint() { return g_entry; }
+ 
 diff --git a/src/cpu/x86_ops.h b/src/cpu/x86_ops.h
 index acab505..70947b3 100644
 --- a/src/cpu/x86_ops.h
@@ -17,6 +75,68 @@ index acab505..70947b3 100644
  #define X86_HOST_API __declspec(dllimport)
  #define X86_HOST_EXPORT
  #define X86_WEAK_FUNC(name, impl) __pragma(comment(linker, "/alternatename:" #name "=" #impl))
+diff --git a/src/kernel/disc.cpp b/src/kernel/disc.cpp
+index 5d75cf8..79ecbf0 100644
+--- a/src/kernel/disc.cpp
++++ b/src/kernel/disc.cpp
+@@ -10,7 +10,12 @@
+ #ifndef NOMINMAX
+ #define NOMINMAX
+ #endif
++#ifdef _WIN32
+ #include <windows.h>
++#else
++#include <fcntl.h>
++#include <unistd.h>
++#endif
+ 
+ namespace kernel {
+ 
+@@ -44,6 +49,7 @@ std::string Upper(std::string s) {
+ 
+ }  // namespace
+ 
++#ifdef _WIN32
+ Disc::~Disc() {
+     if (file_) CloseHandle(file_);
+ }
+@@ -61,11 +67,33 @@ uint32_t Disc::ReadAt(uint64_t at, void* out, uint32_t len) const {
+     return got;
+ }
+ 
++static bool OpenImage(const std::filesystem::path& path, void*& file) {
++    file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
++    if (file != INVALID_HANDLE_VALUE) return true;
++    file = nullptr;
++    return false;
++}
++#else
++// file_ holds the descriptor plus one, so a null file_ still means none
++Disc::~Disc() {
++    if (file_) close(int(reinterpret_cast<intptr_t>(file_) - 1));
++}
++
++uint32_t Disc::ReadAt(uint64_t at, void* out, uint32_t len) const {
++    ssize_t got = pread(int(reinterpret_cast<intptr_t>(file_) - 1), out, len, off_t(at));
++    return got < 0 ? 0 : uint32_t(got);
++}
++
++static bool OpenImage(const std::filesystem::path& path, void*& file) {
++    int fd = open(path.c_str(), O_RDONLY);
++    file = fd < 0 ? nullptr : reinterpret_cast<void*>(intptr_t(fd) + 1);
++    return fd >= 0;
++}
++#endif
++
+ bool Disc::Open(const std::filesystem::path& path, std::string& error) {
+     path_ = path;
+-    file_ = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+-    if (file_ == INVALID_HANDLE_VALUE) {
+-        file_ = nullptr;
++    if (!OpenImage(path, file_)) {
+         error = "cannot open the file";
+         return false;
+     }
 diff --git a/src/kernel/memory.cpp b/src/kernel/memory.cpp
 index 434ac63..1e6ed66 100644
 --- a/src/kernel/memory.cpp
@@ -68,3 +188,26 @@ index 434ac63..1e6ed66 100644
      VirtualFree(g_base + first, size_t(end - first), MEM_DECOMMIT);
  #else
      madvise(g_base + first, size_t(end - first), MADV_DONTNEED);
+diff --git a/src/kernel/threads.cpp b/src/kernel/threads.cpp
+index b4fbd48..d89e10e 100644
+--- a/src/kernel/threads.cpp
++++ b/src/kernel/threads.cpp
+@@ -11,6 +11,9 @@
+ #include <windows.h>
+ #else
+ #include <pthread.h>
++#ifdef __PROSPERO__
++#include <pthread_np.h>
++#endif
+ #endif
+ 
+ namespace kernel {
+@@ -90,6 +93,8 @@ void NameHostThread(const char* name) {
+     using Fn = HRESULT(WINAPI*)(HANDLE, PCWSTR);
+     static Fn set = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription")));
+     if (set) set(GetCurrentThread(), w);
++#elif defined(__PROSPERO__)
++    pthread_set_name_np(pthread_self(), name);
+ #else
+     pthread_setname_np(pthread_self(), name);
+ #endif

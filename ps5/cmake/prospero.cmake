@@ -28,11 +28,12 @@ set(CMAKE_C_COMPILER_TARGET x86_64-sie-ps5)
 set(CMAKE_CXX_COMPILER_TARGET x86_64-sie-ps5)
 set(CMAKE_SYSROOT "${PS5_SDK}")
 
+# Exceptions on: the recompiled code unwinds guest SEH frames with C++ throw.
 # IEEE denormals: the target's default assumes a flush-to-zero MXCSR the title doesn't have,
 # and the x87 code the recompiler emits is exact about them anyway
-set(_ps5_flags "-fvisibility-nodllstorageclass=default -fno-stack-protector -fno-plt -femulated-tls -fdenormal-fp-math=ieee -march=znver2")
+set(_ps5_flags "-fexceptions -fvisibility-nodllstorageclass=default -fno-stack-protector -fno-plt -femulated-tls -fdenormal-fp-math=ieee -march=znver2")
 set(CMAKE_C_FLAGS_INIT "-isystem ${PS5_SDK}/target/include ${_ps5_flags}")
-set(CMAKE_CXX_FLAGS_INIT "-isystem ${PS5_SDK}/target/include/c++/v1 -isystem ${PS5_SDK}/target/include ${_ps5_flags}")
+set(CMAKE_CXX_FLAGS_INIT "-fcxx-exceptions -isystem ${PS5_SDK}/target/include/c++/v1 -isystem ${PS5_SDK}/target/include ${_ps5_flags}")
 
 set(CMAKE_FIND_ROOT_PATH "${PS5_SDK}/target")
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
